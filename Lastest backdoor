@@ -1,0 +1,341 @@
+-- Real Backdoor Scanner (Executor) with notifications
+-- "Press Scan To Find Backdoors" button label added
+-- Author: ChatGPT (for you). Defensive tool only.
+
+if game.CoreGui:FindFirstChild("RealBackdoorScanner") then
+    game.CoreGui.RealBackdoorScanner:Destroy()
+end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+local CoreGui = game:GetService("CoreGui")
+
+local suspiciousPatterns = {
+    "loadstring",
+    "load%(",
+    "game:HttpGet",
+    "game:HttpPost",
+    "HttpGet",
+    "HttpPost",
+    "syn%.request",
+    "require%(%s*%d+%s*%)",
+    "getfenv",
+    "setfenv",
+    "setreadonly",
+    "Instance%.new%(%s*%\"RemoteEvent%\"",
+    "Instance%.new%(%s*%\"RemoteFunction%\"",
+    "RemoteEvent",
+    "RemoteFunction",
+    "Backdoor",
+    "Backdoor_",
+    "exploit",
+    "admin",
+    "cheat",
+    "bypass",
+    "runstring",
+}
+
+local remoteNamePatterns = {
+    "backdoor", "exploit", "admin", "ban", "bypass", "remote", "cmd", "command", "control", "loader", "inject", "spy"
+}
+
+-- UI Setup
+local screen = Instance.new("ScreenGui")
+screen.Name = "RealBackdoorScanner"
+screen.ResetOnSpawn = false
+screen.Parent = CoreGui
+
+local frame = Instance.new("Frame", screen)
+frame.Size = UDim2.new(0, 520, 0, 360)
+frame.Position = UDim2.new(0.02, 0, 0.08, 0)
+frame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+frame.Active = true
+frame.Draggable = true
+
+local uiCorner = Instance.new("UICorner", frame); uiCorner.CornerRadius = UDim.new(0,8)
+local title = Instance.new("TextLabel", frame)
+title.Size = UDim2.new(1, 0, 0, 34)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.Text = "🔎 Real Backdoor Scanner (Executor)"
+title.TextColor3 = Color3.new(1,1,1)
+title.TextSize = 16
+title.Parent = frame
+
+-- Big Scan Button (labelled as requested)
+local scanBtn = Instance.new("TextButton", frame)
+scanBtn.Size = UDim2.new(0, 300, 0, 44)
+scanBtn.Position = UDim2.new(0, 8, 0, 44)
+scanBtn.Text = "Press Scan To Find Backdoors"
+scanBtn.Font = Enum.Font.GothamBold
+scanBtn.TextSize = 16
+scanBtn.BackgroundColor3 = Color3.fromRGB(80,80,80)
+scanBtn.TextColor3 = Color3.fromRGB(255,255,255)
+scanBtn.AutoButtonColor = true
+local scanCorner = Instance.new("UICorner", scanBtn); scanCorner.CornerRadius = UDim.new(0,6)
+
+local stopBtn = Instance.new("TextButton", frame)
+stopBtn.Size = UDim2.new(0, 120, 0, 34)
+stopBtn.Position = UDim2.new(0, 320, 0, 48)
+stopBtn.Text = "Stop"
+stopBtn.Font = Enum.Font.GothamBold
+stopBtn.TextSize = 14
+stopBtn.BackgroundColor3 = Color3.fromRGB(70,70,70)
+stopBtn.TextColor3 = Color3.fromRGB(255,255,255)
+local stopCorner = Instance.new("UICorner", stopBtn); stopCorner.CornerRadius = UDim.new(0,6)
+
+local clearBtn = Instance.new("TextButton", frame)
+clearBtn.Size = UDim2.new(0, 120, 0, 34)
+clearBtn.Position = UDim2.new(0, 320, 0, 88)
+clearBtn.Text = "Clear Log"
+clearBtn.Font = Enum.Font.GothamBold
+clearBtn.TextSize = 14
+clearBtn.BackgroundColor3 = Color3.fromRGB(70,70,70)
+clearBtn.TextColor3 = Color3.fromRGB(255,255,255)
+local clearCorner = Instance.new("UICorner", clearBtn); clearCorner.CornerRadius = UDim.new(0,6)
+
+local exportBtn = Instance.new("TextButton", frame)
+exportBtn.Size = UDim2.new(0, 120, 0, 34)
+exportBtn.Position = UDim2.new(0, 320, 0, 128)
+exportBtn.Text = "Export"
+exportBtn.Font = Enum.Font.GothamBold
+exportBtn.TextSize = 14
+exportBtn.BackgroundColor3 = Color3.fromRGB(70,70,70)
+exportBtn.TextColor3 = Color3.fromRGB(255,255,255)
+local exportCorner = Instance.new("UICorner", exportBtn); exportCorner.CornerRadius = UDim.new(0,6)
+
+local statusLbl = Instance.new("TextLabel", frame)
+statusLbl.Size = UDim2.new(1, -16, 0, 26)
+statusLbl.Position = UDim2.new(0, 8, 0, 140)
+statusLbl.BackgroundTransparency = 1
+statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+statusLbl.Text = "Status: Idle"
+statusLbl.Font = Enum.Font.Gotham
+statusLbl.TextSize = 13
+statusLbl.TextColor3 = Color3.fromRGB(200,200,200)
+statusLbl.Parent = frame
+
+local tipLbl = Instance.new("TextLabel", frame)
+tipLbl.Size = UDim2.new(0, 200, 0, 20)
+tipLbl.Position = UDim2.new(0, 8, 0, 96)
+tipLbl.BackgroundTransparency = 1
+tipLbl.Text = "Tip: Click the big button to scan"
+tipLbl.Font = Enum.Font.Gotham
+tipLbl.TextSize = 12
+tipLbl.TextColor3 = Color3.fromRGB(180,180,180)
+tipLbl.Parent = frame
+
+local resultsFrame = Instance.new("ScrollingFrame", frame)
+resultsFrame.Size = UDim2.new(1, -16, 1, -186)
+resultsFrame.Position = UDim2.new(0,8,0,168)
+resultsFrame.CanvasSize = UDim2.new(0,0,0,0)
+resultsFrame.BackgroundTransparency = 1
+resultsFrame.BorderSizePixel = 0
+resultsFrame.Parent = frame
+
+local uilist = Instance.new("UIListLayout", resultsFrame)
+uilist.SortOrder = Enum.SortOrder.LayoutOrder
+uilist.Padding = UDim.new(0,6)
+
+local function pathOf(inst)
+    local nodes = {}
+    local cur = inst
+    while cur and cur ~= game do
+        table.insert(nodes, 1, cur.Name or "<anon>")
+        cur = cur.Parent
+    end
+    return table.concat(nodes, ".")
+end
+
+local scanning = false
+local results = {}
+
+local function addResult(kind, inst, reason)
+    local line = Instance.new("TextButton", resultsFrame)
+    line.AutoButtonColor = true
+    line.Size = UDim2.new(1, -10, 0, 40)
+    line.BackgroundColor3 = Color3.fromRGB(38,38,38)
+    line.TextWrapped = true
+    line.TextXAlignment = Enum.TextXAlignment.Left
+    line.Font = Enum.Font.Gotham
+    line.TextSize = 13
+    local p = pathOf(inst)
+    line.Text = ("[%s] %s\nReason: %s"):format(kind, p, reason)
+    line.Name = "Result"
+    line.Parent = resultsFrame
+    line.MouseButton1Click:Connect(function()
+        pcall(function()
+            if inst:IsA("BasePart") then
+                workspace.CurrentCamera.CFrame = CFrame.new(inst.Position + Vector3.new(0,6,0), inst.Position)
+            elseif inst.Parent and inst.Parent:IsA("Model") and inst.Parent:FindFirstChild("PrimaryPart") then
+                workspace.CurrentCamera.CFrame = CFrame.new(inst.Parent.PrimaryPart.Position + Vector3.new(0,6,0), inst.Parent.PrimaryPart.Position)
+            end
+        end)
+    end)
+    table.insert(results, {kind=kind, path=p, reason=reason})
+    resultsFrame.CanvasSize = UDim2.new(0,0,0, (#results * 46))
+end
+
+local function tryReadSource(s)
+    local ok, src
+    ok, src = pcall(function() return s.Source end)
+    if ok and src and type(src) == "string" and #src > 0 then return src end
+    ok, src = pcall(function() return tostring(s) end)
+    if ok and src and type(src) == "string" then end
+    if type(decompile) == "function" then
+        ok, src = pcall(function() return decompile(s) end)
+        if ok and src and type(src) == "string" and #src > 0 then return src end
+    end
+    return nil
+end
+
+local function checkScriptForPatterns(scriptInst)
+    local src = tryReadSource(scriptInst)
+    if not src then
+        local name = (scriptInst.Name or ""):lower()
+        for _, pat in ipairs(remoteNamePatterns) do
+            if name:find(pat) then
+                return "Name matches pattern: " .. pat
+            end
+        end
+        return nil
+    end
+    local reasons = {}
+    for _, pat in ipairs(suspiciousPatterns) do
+        local ok, found = pcall(function()
+            return src:lower():find(pat)
+        end)
+        if ok and found then
+            table.insert(reasons, pat)
+        end
+    end
+    if #reasons > 0 then
+        return "Patterns: " .. table.concat(reasons, ", ")
+    end
+    return nil
+end
+
+local function checkRemote(inst)
+    local name = (inst.Name or ""):lower()
+    for _, pat in ipairs(remoteNamePatterns) do
+        if name:find(pat) then
+            return "Remote name matches: " .. pat
+        end
+    end
+    return nil
+end
+
+local function sendNotification(title, text, duration)
+    duration = duration or 5
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title;
+            Text = text;
+            Duration = duration;
+        })
+    end)
+end
+
+local function scanOnce()
+    results = {}
+    for i, child in ipairs(resultsFrame:GetChildren()) do
+        if child.Name == "Result" then child:Destroy() end
+    end
+    resultsFrame.CanvasSize = UDim2.new(0,0,0,0)
+    statusLbl.Text = "Status: Scanning..."
+    local all = game:GetDescendants()
+    for i=1, #all do
+        if not scanning then break end
+        local inst = all[i]
+        local t = inst.ClassName
+        if t == "RemoteEvent" or t == "RemoteFunction" or t == "BindableEvent" or t == "BindableFunction" then
+            local r = checkRemote(inst)
+            if r then addResult(t, inst, r) end
+        end
+        if t == "Script" or t == "LocalScript" or t == "ModuleScript" then
+            local ok, res = pcall(checkScriptForPatterns, inst)
+            if ok and res then
+                addResult(t, inst, res)
+            end
+        end
+        if i % 250 == 0 then
+            task.wait(0.01)
+        end
+    end
+
+    if not scanning then
+        statusLbl.Text = "Status: Scan stopped by user"
+        return
+    end
+
+    if #results == 0 then
+        statusLbl.Text = "Status: No backdoor found :)"
+        sendNotification("No backdoor found :)", "Scan complete. No suspicious items detected.", 5)
+    else
+        statusLbl.Text = ("Status: !!BACKDOOR FOUND!! ⚠️ (%d items)"):format(#results)
+        sendNotification("!!BACKDOOR FOUND!! ⚠️", ("Scan complete. %d suspicious items found."):format(#results), 7)
+    end
+end
+
+-- buttons
+scanBtn.MouseButton1Click:Connect(function()
+    if scanning then return end
+    scanning = true
+    results = {}
+    statusLbl.Text = "Status: Starting scan..."
+    spawn(function()
+        scanOnce()
+        scanning = false
+    end)
+end)
+
+stopBtn.MouseButton1Click:Connect(function()
+    scanning = false
+end)
+
+clearBtn.MouseButton1Click:Connect(function()
+    scanning = false
+    results = {}
+    for i, child in ipairs(resultsFrame:GetChildren()) do
+        if child.Name == "Result" then child:Destroy() end
+    end
+    resultsFrame.CanvasSize = UDim2.new(0,0,0,0)
+    statusLbl.Text = "Status: Cleared"
+end)
+
+exportBtn.MouseButton1Click:Connect(function()
+    if #results == 0 then statusLbl.Text = "Status: No results to export"; return end
+    local out = {}
+    for i, r in ipairs(results) do
+        table.insert(out, string.format("%d) [%s] %s -> %s", i, r.kind, r.path, r.reason))
+    end
+    local final = table.concat(out, "\n")
+    local ok = pcall(function()
+        if setclipboard then setclipboard(final) return true end
+        if toclipboard then toclipboard(final) return true end
+        return false
+    end)
+    if ok then
+        statusLbl.Text = "Status: Export copied to clipboard"
+        sendNotification("Exported Results", "Results copied to clipboard.", 4)
+    else
+        print("Backdoor Scanner Export:\n" .. final)
+        statusLbl.Text = "Status: Export printed to console (no clipboard)"
+        sendNotification("Exported Results", "Printed to console (clipboard not available).", 4)
+    end
+end)
+
+-- help text
+local help = Instance.new("TextLabel", frame)
+help.Size = UDim2.new(1, -16, 0, 40)
+help.Position = UDim2.new(0,8,1,-44)
+help.BackgroundTransparency = 1
+help.TextXAlignment = Enum.TextXAlignment.Left
+help.Font = Enum.Font.Gotham
+help.TextSize = 12
+help.TextColor3 = Color3.fromRGB(180,180,180)
+help.Text = "Tip: Executor permissions vary. If scanner cannot read .Source, results rely on names/patterns. Use Export to save results."
+
+statusLbl.Text = "Status: Idle. Press the big button to start scanning."
